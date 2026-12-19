@@ -6,16 +6,17 @@
 
 **Assina um JWT a partir de um payload JSON e copia o token para a área de transferência.**
 
-CLI global, sem servidor e sem rede: lê um arquivo `.json`, assina com o segredo informado e imprime o token no terminal — pronto para colar em um teste de API.
+CLI global, sem servidor e sem rede: lê um arquivo `.json`, assina com HS256 e o segredo informado, imprime o token no terminal — pronto para colar em um teste de API.
 
 [![npm version](https://img.shields.io/npm/v/jwtg.svg)](https://www.npmjs.com/package/jwtg)
 
 ## O que faz
 
 - Lê um payload de um arquivo `.json` (ou usa `{}` quando nenhum arquivo é passado).
-- Assina com `jsonwebtoken`, usando HS256 e `noTimestamp: true`.
-- Imprime o token, copia **apenas o token** para a área de transferência e mostra o payload e o segredo usados.
-- Recusa caminho inexistente, extensão diferente de `.json` e conteúdo que não seja JSON válido.
+- Assina com `jsonwebtoken` usando HS256 e `noTimestamp: true`.
+- Imprime **somente o token** no stdout; payload e segredo usados vão para o stderr.
+- Copia o token para a área de transferência e avisa no stderr se o clipboard não estiver disponível, sem falhar o comando.
+- Recusa caminho inexistente, diretório, extensão diferente de `.json` e JSON inválido, explicando o motivo e saindo com código `1`.
 
 ## Requisitos
 
@@ -33,21 +34,21 @@ O pacote registra o binário `jwtg` apontando para `index.js`.
 ## Uso
 
 ```sh
-jwtg <secret?> <jsonPath?>
+jwtg [secret] [payload.json]
 jwtg --help      # ou -h: mostra o uso
 jwtg --version   # ou -v: mostra a versão
 ```
 
-Os dois argumentos são **posicionais e opcionais**:
+Os dois argumentos posicionais são opcionais:
 
 | Argumento | Padrão | O que é |
 |---|---|---|
 | `secret` | `stubJWT` | String usada como chave HMAC. Qualquer string serve; string vazia cai no padrão. |
-| `jsonPath` | — | Caminho para um arquivo `.json`. É resolvido com `path.resolve`, então caminhos relativos partem do diretório atual. |
+| `payload.json` | — | Caminho para um arquivo `.json`. É resolvido com `path.resolve`, então caminhos relativos partem do diretório atual. A extensão é comparada sem diferenciar maiúsculas/minúsculas (`.json` ou `.JSON`). |
 
-Não existem flags: `--help`, `--version`, `--secret` ou `--payload` não são implementados. O primeiro argumento é sempre o segredo e o segundo é sempre o caminho — uma flag no primeiro lugar vira segredo, no segundo vira caminho inválido.
+`--help`, `-h`, `--version` e `-v` só são reconhecidos como **primeiro** argumento. Não há flags nomeadas como `--secret` ou `--payload`: o primeiro argumento após o binário é sempre o segredo e o segundo é sempre o caminho. Argumentos extras além dos dois primeiros são ignorados.
 
-Sem nenhum argumento, o comando assina um payload vazio com `stubJWT` e ainda copia o token:
+Sem argumentos, o comando assina `{}` com `stubJWT` e copia o token:
 
 ```sh
 jwtg
@@ -68,7 +69,7 @@ jwtg
 jwtg minha-chave ./payload.json
 ```
 
-Saída real:
+Saída real (stdout e stderr):
 
 ```text
 eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsInJvbGUiOiJhZG1pbiJ9.6wIISyXreNTBo10JY-HCDlPtGxFlmG_YHDiw9MPShB8
@@ -76,7 +77,7 @@ JSON: { sub: '42', role: 'admin' }
 Secret: minha-chave
 ```
 
-Só o token vai para o stdout; `JSON:` e `Secret:` vão para o stderr. Assim dá para usar direto em script:
+Só o token vai para o stdout; `JSON:` e `Secret:` vão para o stderr. Assim dá para usar direto em scripts:
 
 ```sh
 TOKEN=$(jwtg minha-chave ./payload.json 2>/dev/null)
@@ -93,15 +94,15 @@ O token acima decodifica para:
 { "sub": "42", "role": "admin" }
 ```
 
-Como `noTimestamp: true` é fixo, não há claim `iat`; o payload é exatamente o conteúdo do arquivo. Se você precisa de `exp`, `nbf`, `aud` ou `iss`, inclua esses campos no próprio JSON.
+Como `noTimestamp: true` é fixo, não há claim `iat`; o payload é exatamente o conteúdo do arquivo. Se precisa de `exp`, `nbf`, `aud` ou `iss`, inclua esses campos no próprio JSON.
 
 ## Como o token é montado
 
-1. `process.argv` fornece `secretKey` e `path`.
-2. Se `path` foi informado, ele é resolvido e precisa existir **e** ter extensão exatamente `.json` (maiúsculas como `.JSON` são rejeitadas).
+1. `process.argv` fornece `secretKey` e `path`; `--help`/`--version` encerram antes de qualquer carga de dependência.
+2. Se `path` foi informado, ele é resolvido e validado: precisa existir, não ser diretório e ter extensão `.json` (maiúsculas/minúsculas ignoradas).
 3. O arquivo é lido de forma síncrona e passado por `JSON.parse`.
 4. `jsonwebtoken.sign(json, secretKey || 'stubJWT', { noTimestamp: true })` gera o token.
-5. O token é impresso, o payload e o segredo são impressos e, por fim, o token é gravado no clipboard com `clipboardy.write`. Se o clipboard não estiver disponível (por exemplo, Linux sem `xsel`/`xclip` ou sessão SSH), o CLI avisa no stderr e termina normalmente: o token já foi impresso.
+5. O token é impresso no stdout; payload e segredo são impressos no stderr; por fim o token é gravado no clipboard com `clipboardy.write`. Se o clipboard não estiver disponível (por exemplo, Linux sem `xsel`/`xclip` ou sessão SSH), o CLI avisa no stderr e termina normalmente com o token já impresso.
 
 O algoritmo não é configurável: `jsonwebtoken` usa HS256 por padrão e o código não passa `algorithm`.
 
@@ -109,14 +110,23 @@ O algoritmo não é configurável: `jsonwebtoken` usa HS256 por padrão e o cód
 
 | Código | Quando |
 |---|---|
-| `0` | Token gerado e copiado. |
-| `1` | Caminho inexistente, extensão diferente de `.json` ou JSON inválido — o código do repositório define `process.exitCode = 1`. |
-| `1` | JSON válido que não é um objeto (array, string, número): o `jsonwebtoken` lança uma exceção não tratada, com stack trace. |
+| `0` | Token gerado (mesmo que a cópia para o clipboard falhe e gere aviso), ou `--help`/`--version`. |
+| `1` | Caminho inexistente, diretório, extensão diferente de `.json`, JSON inválido ou payload que não seja objeto (array, `null`, string, número). |
 
-Mensagens de erro (stderr), com o caminho absoluto na linha seguinte:
+Mensagens de erro vão para o stderr, com o caminho absoluto na linha seguinte quando houver caminho:
 
 ```text
-Please, check your path, and select a valid JSON File!
+File not found.
+Path: /caminho/absoluto/arquivo.json
+```
+
+```text
+This is a folder; pass a .json file.
+Path: /caminho/absoluto/diretorio
+```
+
+```text
+The payload must be a .json file.
 Path: /caminho/absoluto/arquivo.txt
 ```
 
@@ -125,8 +135,12 @@ Invalid JSON: <mensagem do JSON.parse>
 Path: /caminho/absoluto/arquivo.json
 ```
 
+```text
+Could not sign the token: <mensagem do jsonwebtoken>
+```
+
 > [!IMPORTANT]
-> O `index.js` deste repositório define `process.exitCode = 1` nos erros de caminho e de JSON, mas a tarball publicada no npm como `1.1.3` **não contém essas atribuições** e encerra com código `0` nos mesmos casos. Se você depende do código de saída em scripts, confira a versão instalada com `npm ls -g jwtg`.
+> O `index.js` deste repositório define `process.exitCode = 1` nos erros, mas a tarball publicada no npm como `1.1.3` **não contém essas atribuições** e encerra com código `0` nos mesmos casos. Se você depende do código de saída em scripts, confira a versão instalada com `npm ls -g jwtg`.
 
 ## Segurança
 
@@ -145,7 +159,7 @@ npm install
 node index.js minha-chave ./payload.json
 ```
 
-Dependências: `jsonwebtoken@^9.0.3` e `clipboardy@^5.3.2` (ESM-only, carregado via `import()`). Não há script de teste no `package.json` nem arquivos de teste no repositório.
+Dependências: `jsonwebtoken@^9.0.3` e `clipboardy@^5.3.2` (ESM-only, carregado sob demanda via `import()`). `jsonwebtoken` também é carregado sob demanda, depois do tratamento de `--help`/`--version` e da validação do arquivo. Consulte o `package.json` para os scripts disponíveis (por exemplo, `npm test` quando a suíte estiver presente).
 
 ## CI
 
@@ -155,9 +169,6 @@ Dependências: `jsonwebtoken@^9.0.3` e `clipboardy@^5.3.2` (ESM-only, carregado 
 | `sast.yml` | push em `main`/`master`, manual | SAST compartilhado com `fail-semgrep: false` |
 | `security.yml` | push em `main`/`master` | Varredura de segurança compartilhada (job `gitleaks`) |
 | `release-drafter.yml` | push em `main`/`master`, PRs | Atualização do rascunho de release |
-| `dependabot-auto-merge.yml` | `pull_request_target` | Auto-merge de PRs do Dependabot quando os checks passam |
-
-Nenhum workflow executa uma suíte de testes, porque o repositório não tem uma.
 
 ## Imagens
 
@@ -170,17 +181,14 @@ Nenhum workflow executa uma suíte de testes, porque o repositório não tem uma
   <sub>Assinatura local, sem servidor — dados fictícios.</sub>
 </p>
 
-
 ## Limitações
 
 - **Sem `iat`.** O token não carrega data de emissão; APIs que exigem `iat` precisam recebê-lo no payload.
 - **Sem expiração automática.** `exp` só existe se estiver no JSON de entrada.
 - **Somente HS256.** Não há opção de algoritmo ou de chave assimétrica.
-- **Sem flags de CLI.** Não há `--help`, `--version` ou argumentos nomeados; qualquer argumento extra além dos dois primeiros é ignorado.
-- **Payload precisa ser objeto.** Arrays e escalares passam pelo `JSON.parse`, mas quebram no `jsonwebtoken` com exceção não tratada.
+- **Poucas flags.** Só `--help`/`-h` e `--version`/`-v` no primeiro argumento; não há `--secret`/`--payload` nem argumentos nomeados.
 - **Divergência entre repositório e npm.** A versão publicada (`1.1.3`) não tem o `process.exitCode` presente no `master`; o código de saída em erro é diferente conforme a origem da instalação.
-- **Sem arquivo `LICENSE`.** O `package.json` declara MIT, mas o repositório não inclui o texto da licença.
 
 ## Licença
 
-O `package.json` declara MIT, mas **não há arquivo `LICENSE`** no repositório.
+MIT, conforme declarado no `package.json`.

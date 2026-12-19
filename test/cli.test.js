@@ -1,0 +1,151 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const jsonwebtoken = require('jsonwebtoken');
+
+const CLI = path.join(__dirname, '..', 'index.js');
+const pkg = require('../package.json');
+
+function run(args, env = {}) {
+    return spawnSync(process.execPath, [CLI, ...args], {
+        encoding: 'utf8',
+        timeout: 10_000,
+        env: { ...process.env, ...env },
+    });
+}
+
+function withTempDir(fn) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jwtg-test-'));
+    try {
+        return fn(dir);
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+test('--help and -h print usage and exit 0', () => {
+    for (const flag of ['--help', '-h']) {
+        const res = run([flag]);
+        assert.equal(res.status, 0);
+        assert.match(res.stdout, /^Usage: jwtg \[secret\] \[payload\.json\]/);
+        assert.equal(res.stderr, '');
+    }
+});
+
+test('--version and -v print package version and exit 0', () => {
+    for (const flag of ['--version', '-v']) {
+        const res = run([flag]);
+        assert.equal(res.status, 0);
+        assert.equal(res.stdout.trim(), pkg.version);
+        assert.equal(res.stderr, '');
+    }
+});
+
+test('no arguments signs {} with stubJWT and prints only the token on stdout', () => {
+    const res = run([]);
+    assert.equal(res.status, 0);
+    const token = res.stdout.trim();
+    assert.equal(res.stdout, `${token}\n`);
+    assert.deepEqual(jsonwebtoken.verify(token, 'stubJWT', { algorithms: ['HS256'] }), {});
+    assert.equal(jsonwebtoken.decode(token, { complete: true }).header.alg, 'HS256');
+    assert.match(res.stderr, /JSON: \{\}/);
+    assert.match(res.stderr, /Secret: stubJWT/);
+});
+
+test('empty secret falls back to stubJWT', () => {
+    const res = run(['']);
+    assert.equal(res.status, 0);
+    const token = res.stdout.trim();
+    assert.deepEqual(jsonwebtoken.verify(token, 'stubJWT', { algorithms: ['HS256'] }), {});
+});
+
+test('signs a payload file and keeps details off stdout', () => {
+    withTempDir((dir) => {
+        const payload = { sub: '42', role: 'admin' };
+        const file = path.join(dir, 'payload.json');
+        fs.writeFileSync(file, JSON.stringify(payload));
+        const res = run(['minha-chave', file]);
+        assert.equal(res.status, 0);
+        const token = res.stdout.trim();
+        assert.equal(res.stdout, `${token}\n`);
+        assert.deepEqual(jsonwebtoken.verify(token, 'minha-chave', { algorithms: ['HS256'] }), payload);
+        assert.equal(jsonwebtoken.verify(token, 'minha-chave').iat, undefined);
+        assert.match(res.stderr, /JSON: \{ sub: '42', role: 'admin' \}/);
+        assert.match(res.stderr, /Secret: minha-chave/);
+    });
+});
+
+test('accepts .JSON extension', () => {
+    withTempDir((dir) => {
+        const file = path.join(dir, 'payload.JSON');
+        fs.writeFileSync(file, '{"a":1}');
+        const res = run(['k', file]);
+        assert.equal(res.status, 0);
+        assert.deepEqual(jsonwebtoken.verify(res.stdout.trim(), 'k'), { a: 1 });
+    });
+});
+
+test('accepts a UTF-8 BOM in the payload file', () => {
+    withTempDir((dir) => {
+        const file = path.join(dir, 'bom.json');
+        fs.writeFileSync(file, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('{"ok":true}')]));
+        const res = run(['k', file]);
+        assert.equal(res.status, 0);
+        assert.deepEqual(jsonwebtoken.verify(res.stdout.trim(), 'k'), { ok: true });
+    });
+});
+
+test('reports a missing path with exit 1', () => {
+    const res = run(['k', path.join(os.tmpdir(), 'jwtg-does-not-exist.json')]);
+    assert.equal(res.status, 1);
+    assert.equal(res.stdout, '');
+    assert.match(res.stderr, /^File not found\.\nPath: /);
+});
+
+test('reports a directory with exit 1', () => {
+    withTempDir((dir) => {
+        const res = run(['k', dir]);
+        assert.equal(res.status, 1);
+        assert.equal(res.stdout, '');
+        assert.match(res.stderr, /^This is a folder; pass a \.json file\.\nPath: /);
+    });
+});
+
+test('reports a non-.json extension with exit 1', () => {
+    withTempDir((dir) => {
+        const file = path.join(dir, 'payload.txt');
+        fs.writeFileSync(file, '{"a":1}');
+        const res = run(['k', file]);
+        assert.equal(res.status, 1);
+        assert.equal(res.stdout, '');
+        assert.match(res.stderr, /^The payload must be a \.json file\.\nPath: /);
+    });
+});
+
+test('reports invalid JSON with exit 1', () => {
+    withTempDir((dir) => {
+        const file = path.join(dir, 'broken.json');
+        fs.writeFileSync(file, '{not json');
+        const res = run(['k', file]);
+        assert.equal(res.status, 1);
+        assert.equal(res.stdout, '');
+        assert.match(res.stderr, /^Invalid JSON: /);
+    });
+});
+
+test('reports a non-object JSON payload with exit 1 and no stack trace', () => {
+    withTempDir((dir) => {
+        const file = path.join(dir, 'array.json');
+        fs.writeFileSync(file, '[1,2]');
+        const res = run(['k', file]);
+        assert.equal(res.status, 1);
+        assert.equal(res.stdout, '');
+        assert.match(res.stderr, /^Could not sign the token: /);
+        assert.doesNotMatch(res.stderr, /^\s+at /m);
+    });
+});

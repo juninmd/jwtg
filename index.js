@@ -43,8 +43,19 @@ Options:
             process.exitCode = 1;
             return;
         }
+        let raw;
         try {
-            json = JSON.parse(fs.readFileSync(path).toString());
+            raw = fs.readFileSync(path, 'utf8');
+        } catch (error) {
+            console.error('Could not read the file:', error.message);
+            console.error('Path:', path);
+            process.exitCode = 1;
+            return;
+        }
+        // Editors on Windows commonly save JSON with a UTF-8 BOM, which JSON.parse rejects.
+        if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1);
+        try {
+            json = JSON.parse(raw);
         } catch (error) {
             console.error('Invalid JSON:', error.message);
             console.error('Path:', path);

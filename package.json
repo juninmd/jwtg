@@ -11,6 +11,9 @@
     "jsonwebtoken": "^9.0.3"
   },
   "preferGlobal": true,
+  "scripts": {
+    "test": "node --test"
+  },
   "bin": {
     "jwtg": "index.js"
   }

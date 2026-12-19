@@ -1,9 +1,5 @@
 #!/usr/bin/env node
 
-const jsonwebtoken = require('jsonwebtoken');
-const fs = require('fs');
-const pathLib = require('path');
-
 const USAGE = `Usage: jwtg [secret] [payload.json]
 
 Signs the JSON payload (default {}) with HS256 and copies the token to the clipboard.
@@ -30,6 +26,8 @@ Options:
     let json = {};
 
     if (path) {
+        const fs = require('fs');
+        const pathLib = require('path');
         path = pathLib.resolve(path);
 
         // One message per cause: "check your path" for every case hid whether the file was missing or just not .json
@@ -55,6 +53,7 @@ Options:
 
     let token;
     try {
+        const jsonwebtoken = require('jsonwebtoken');
         token = jsonwebtoken.sign(json, secretKey || 'stubJWT', {
             noTimestamp: true
         });

@@ -169,6 +169,7 @@ Dependências: `jsonwebtoken@^9.0.3` e `clipboardy@^5.3.2` (ESM-only, carregado 
 | `sast.yml` | push em `main`/`master`, manual | SAST compartilhado com `fail-semgrep: false` |
 | `security.yml` | push em `main`/`master` | Varredura de segurança compartilhada (job `gitleaks`) |
 | `release-drafter.yml` | push em `main`/`master`, PRs | Atualização do rascunho de release |
+| `comments-scan.yml` | issues, PRs, reviews, comentários, semanal e manual | Varredura de segredos em issues/PRs/comentários com `reusable-comments-scan.yml` |
 
 ## Imagens
 

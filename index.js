@@ -4,11 +4,25 @@ const USAGE = `Usage: jwtg [secret] [payload.json]
 
 Signs the JSON payload (default {}) with HS256 and copies the token to the clipboard.
   secret         signing key (default: stubJWT)
-  payload.json   path to a .json file with the payload
+  payload.json   path to a .json file with the payload, or - to read it from stdin
 
 Options:
   -h, --help     show this help
   -v, --version  show the version`;
+
+/** JSON text -> payload, or undefined after reporting the error (sets exit code 1). */
+function parsePayload(raw, source) {
+    // Editors on Windows commonly save JSON with a UTF-8 BOM, which JSON.parse rejects.
+    if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1);
+    try {
+        return JSON.parse(raw);
+    } catch (error) {
+        console.error('Invalid JSON:', error.message);
+        console.error('Path:', source);
+        process.exitCode = 1;
+        return undefined;
+    }
+}
 
 (async () => {
     let [_, _jwtg, secretKey, path] = process.argv;
@@ -25,7 +39,19 @@ Options:
 
     let json = {};
 
-    if (path) {
+    // `-` reads the payload from stdin so `cat x.json | jwtg key -` and heredocs work without a temp file
+    if (path === '-') {
+        let raw = '';
+        try {
+            raw = require('fs').readFileSync(0, 'utf8');
+        } catch (error) {
+            console.error('Could not read stdin:', error.message);
+            process.exitCode = 1;
+            return;
+        }
+        json = parsePayload(raw, 'stdin');
+        if (json === undefined) return;
+    } else if (path) {
         const fs = require('fs');
         const pathLib = require('path');
         path = pathLib.resolve(path);
@@ -50,16 +76,8 @@ Options:
             process.exitCode = 1;
             return;
         }
-        // Editors on Windows commonly save JSON with a UTF-8 BOM, which JSON.parse rejects.
-        if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1);
-        try {
-            json = JSON.parse(raw);
-        } catch (error) {
-            console.error('Invalid JSON:', error.message);
-            console.error('Path:', path);
-            process.exitCode = 1;
-            return;
-        }
+        json = parsePayload(raw, path);
+        if (json === undefined) return;
     }
 
     let token;

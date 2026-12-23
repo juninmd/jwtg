@@ -149,3 +149,22 @@ test('reports a non-object JSON payload with exit 1 and no stack trace', () => {
         assert.doesNotMatch(res.stderr, /^\s+at /m);
     });
 });
+
+test('- reads the payload from stdin', () => {
+    const res = spawnSync(process.execPath, [CLI, 'minha-chave', '-'], {
+        encoding: 'utf8',
+        timeout: 10_000,
+        input: '\uFEFF{"sub":"42","role":"admin"}',
+    });
+    assert.equal(res.status, 0);
+    const token = res.stdout.trim();
+    assert.deepEqual(jsonwebtoken.verify(token, 'minha-chave', { algorithms: ['HS256'] }), { sub: '42', role: 'admin' });
+});
+
+test('- with invalid JSON on stdin exits 1 and prints no token', () => {
+    const res = spawnSync(process.execPath, [CLI, 'k', '-'], { encoding: 'utf8', timeout: 10_000, input: '{oops' });
+    assert.equal(res.status, 1);
+    assert.equal(res.stdout, '');
+    assert.match(res.stderr, /Invalid JSON/);
+    assert.match(res.stderr, /Path: stdin/);
+});

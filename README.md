@@ -44,7 +44,7 @@ Os dois argumentos posicionais são opcionais:
 | Argumento | Padrão | O que é |
 |---|---|---|
 | `secret` | `stubJWT` | String usada como chave HMAC. Qualquer string serve; string vazia cai no padrão. |
-| `payload.json` | — | Caminho para um arquivo `.json`. É resolvido com `path.resolve`, então caminhos relativos partem do diretório atual. A extensão é comparada sem diferenciar maiúsculas/minúsculas (`.json` ou `.JSON`). |
+| `payload.json` | — | Caminho para um arquivo `.json`, ou `-` para ler o JSON do stdin. É resolvido com `path.resolve`, então caminhos relativos partem do diretório atual. A extensão é comparada sem diferenciar maiúsculas/minúsculas (`.json` ou `.JSON`). |
 
 `--help`, `-h`, `--version` e `-v` só são reconhecidos como **primeiro** argumento. Não há flags nomeadas como `--secret` ou `--payload`: o primeiro argumento após o binário é sempre o segredo e o segundo é sempre o caminho. Argumentos extras além dos dois primeiros são ignorados.
 
@@ -82,6 +82,12 @@ Só o token vai para o stdout; `JSON:` e `Secret:` vão para o stderr. Assim dá
 ```sh
 TOKEN=$(jwtg minha-chave ./payload.json 2>/dev/null)
 curl -H "Authorization: Bearer $TOKEN" http://localhost:3000
+```
+
+Para não criar arquivo temporário, passe `-` e mande o JSON pelo stdin:
+
+```sh
+echo '{"sub":"42","role":"admin"}' | jwtg minha-chave -
 ```
 
 O token acima decodifica para:

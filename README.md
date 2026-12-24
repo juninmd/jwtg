@@ -14,7 +14,7 @@ CLI global, sem servidor e sem rede: lê um arquivo `.json`, assina com HS256 e 
 
 - Lê um payload de um arquivo `.json` (ou usa `{}` quando nenhum arquivo é passado).
 - Assina com `jsonwebtoken` usando HS256 e `noTimestamp: true`.
-- Imprime **somente o token** no stdout; payload e segredo usados vão para o stderr.
+- Imprime **somente o token** no stdout; o payload vai para o stderr e o segredo é mostrado só como `<redacted>` (ou `stubJWT (default)` quando nenhum segredo é passado).
 - Copia o token para a área de transferência e avisa no stderr se o clipboard não estiver disponível, sem falhar o comando.
 - Recusa caminho inexistente, diretório, extensão diferente de `.json` e JSON inválido, explicando o motivo e saindo com código `1`.
 
@@ -74,7 +74,7 @@ Saída real (stdout e stderr):
 ```text
 eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsInJvbGUiOiJhZG1pbiJ9.6wIISyXreNTBo10JY-HCDlPtGxFlmG_YHDiw9MPShB8
 JSON: { sub: '42', role: 'admin' }
-Secret: minha-chave
+Secret: <redacted>
 ```
 
 Só o token vai para o stdout; `JSON:` e `Secret:` vão para o stderr. Assim dá para usar direto em scripts:
@@ -150,7 +150,7 @@ Could not sign the token: <mensagem do jsonwebtoken>
 
 ## Segurança
 
-- **O segredo vai para o terminal e para o histórico do shell.** Ao passar `minha-chave` na linha de comando, ela fica registrada no histórico e visível em listagens de processos. Para segredos reais, prefira um segredo descartável de ambiente de teste.
+- **O segredo vai para o histórico do shell, mas não é ecoado.** O CLI imprime `Secret: <redacted>` no stderr para o segredo não parar em logs; ao passar `minha-chave` na linha de comando, ela fica registrada no histórico e visível em listagens de processos. Para segredos reais, prefira um segredo descartável de ambiente de teste.
 - **O clipboard é compartilhado com outros aplicativos.** Qualquer processo com acesso à área de transferência pode ler o token.
 - **`stubJWT` não é segredo.** É apenas o valor padrão para gerar tokens de teste.
 - **Nada sai da máquina.** O CLI não faz requisições HTTP; lê o arquivo local, assina e imprime.

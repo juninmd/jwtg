@@ -35,6 +35,7 @@ O pacote registra o binário `jwtg` apontando para `index.js`.
 
 ```sh
 jwtg [secret] [payload.json]
+jwtg --decode <token>   # ou -d: inspeciona um JWT sem verificar a assinatura
 jwtg --help      # ou -h: mostra o uso
 jwtg --version   # ou -v: mostra a versão
 ```
@@ -46,7 +47,41 @@ Os dois argumentos posicionais são opcionais:
 | `secret` | `stubJWT` | String usada como chave HMAC. Qualquer string serve; string vazia cai no padrão. |
 | `payload.json` | — | Caminho para um arquivo `.json`, ou `-` para ler o JSON do stdin. É resolvido com `path.resolve`, então caminhos relativos partem do diretório atual. A extensão é comparada sem diferenciar maiúsculas/minúsculas (`.json` ou `.JSON`). |
 
-`--help`, `-h`, `--version` e `-v` só são reconhecidos como **primeiro** argumento. Não há flags nomeadas como `--secret` ou `--payload`: o primeiro argumento após o binário é sempre o segredo e o segundo é sempre o caminho. Argumentos extras além dos dois primeiros são ignorados.
+`--help`, `-h`, `--version`, `-v`, `--decode`/`-d` só são reconhecidos como **primeiro** argumento. Não há flags nomeadas como `--secret` ou `--payload`: o primeiro argumento após o binário é sempre o segredo e o segundo é sempre o caminho. Argumentos extras além dos dois primeiros são ignorados.
+
+### Inspecionar um token (`--decode`)
+
+`jwtg --decode <token>` (ou `-d`) decodifica header e payload e mostra o status temporal dos claims `exp`, `nbf` e `iat`:
+
+```sh
+TOKEN=$(jwtg minha-chave ./payload.json 2>/dev/null)
+jwtg --decode "$TOKEN"
+echo "$TOKEN" | jwtg --decode -
+```
+
+Saída em texto (as cores ANSI aparecem quando o stdout é um terminal e são desligadas com `NO_COLOR=1`):
+
+```text
+Header
+{
+  "alg": "HS256",
+  "typ": "JWT"
+}
+
+Payload
+{
+  "sub": "42",
+  "role": "admin"
+}
+
+Claims
+  no exp, nbf or iat claims
+
+Status: NO TIME CLAIMS
+Signature NOT verified (inspection only).
+```
+
+O comando **não valida a assinatura** — apenas lê os dados do token. Tokens malformados, vazios ou com header/payload que não sejam objetos JSON saem com código `1`; tokens expirados ou ainda não válidos são exibidos normalmente com `EXPIRED` ou `NOT YET VALID` no status. Passe `-` no lugar do token para lê-lo do stdin.
 
 Sem argumentos, o comando assina `{}` com `stubJWT` e copia o token:
 
@@ -116,8 +151,8 @@ O algoritmo não é configurável: `jsonwebtoken` usa HS256 por padrão e o cód
 
 | Código | Quando |
 |---|---|
-| `0` | Token gerado (mesmo que a cópia para o clipboard falhe e gere aviso), ou `--help`/`--version`. |
-| `1` | Caminho inexistente, diretório, extensão diferente de `.json`, JSON inválido ou payload que não seja objeto (array, `null`, string, número). |
+| `0` | Token gerado (mesmo que a cópia para o clipboard falhe e gere aviso), token decodificado com `--decode`, ou `--help`/`--version`. |
+| `1` | Caminho inexistente, diretório, extensão diferente de `.json`, JSON inválido, payload que não seja objeto (array, `null`, string, número), ou `--decode` sem token / com JWT malformado. |
 
 Mensagens de erro vão para o stderr, com o caminho absoluto na linha seguinte quando houver caminho:
 
@@ -193,7 +228,8 @@ Dependências: `jsonwebtoken@^9.0.3` e `clipboardy@^5.3.2` (ESM-only, carregado 
 - **Sem `iat`.** O token não carrega data de emissão; APIs que exigem `iat` precisam recebê-lo no payload.
 - **Sem expiração automática.** `exp` só existe se estiver no JSON de entrada.
 - **Somente HS256.** Não há opção de algoritmo ou de chave assimétrica.
-- **Poucas flags.** Só `--help`/`-h` e `--version`/`-v` no primeiro argumento; não há `--secret`/`--payload` nem argumentos nomeados.
+- **Poucas flags.** Só `--help`/`-h`, `--version`/`-v` e `--decode`/`-d` no primeiro argumento; não há `--secret`/`--payload` nem argumentos nomeados.
+- **`--decode` não verifica assinatura.** Ele apenas inspeciona header, payload e claims temporais; para validar um token use uma biblioteca JWT com a chave.
 - **Divergência entre repositório e npm.** A versão publicada (`1.1.3`) não tem o `process.exitCode` presente no `master`; o código de saída em erro é diferente conforme a origem da instalação.
 
 ## Licença

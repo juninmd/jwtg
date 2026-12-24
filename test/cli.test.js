@@ -37,6 +37,16 @@ test('--help and -h print usage and exit 0', () => {
     }
 });
 
+test('iat from the payload is signed, and never added on its own', () => {
+    withTempDir((dir) => {
+        const file = path.join(dir, 'payload.json');
+        for (const payload of [{ sub: '42', iat: 1700000000 }, { sub: '42' }]) {
+            fs.writeFileSync(file, JSON.stringify(payload));
+            assert.deepEqual(jsonwebtoken.decode(run(['key', file]).stdout.trim()), payload);
+        }
+    });
+});
+
 test('--version and -v print package version and exit 0', () => {
     for (const flag of ['--version', '-v']) {
         const res = run([flag]);

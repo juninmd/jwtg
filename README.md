@@ -13,7 +13,7 @@ CLI global, sem servidor e sem rede: lê um arquivo `.json`, assina com HS256 e 
 ## O que faz
 
 - Lê um payload de um arquivo `.json` (ou usa `{}` quando nenhum arquivo é passado).
-- Assina com `jsonwebtoken` usando HS256 e `noTimestamp: true`.
+- Assina com `jsonwebtoken` usando HS256, sem acrescentar `iat`.
 - Imprime **somente o token** no stdout; o payload vai para o stderr e o segredo é mostrado só como `<redacted>` (ou `stubJWT (default)` quando nenhum segredo é passado).
 - Copia o token para a área de transferência e avisa no stderr se o clipboard não estiver disponível, sem falhar o comando.
 - Recusa caminho inexistente, diretório, extensão diferente de `.json` e JSON inválido, explicando o motivo e saindo com código `1`.
@@ -135,14 +135,14 @@ O token acima decodifica para:
 { "sub": "42", "role": "admin" }
 ```
 
-Como `noTimestamp: true` é fixo, não há claim `iat`; o payload é exatamente o conteúdo do arquivo. Se precisa de `exp`, `nbf`, `aud` ou `iss`, inclua esses campos no próprio JSON.
+O payload é exatamente o conteúdo do arquivo: nenhum claim é acrescentado sem você pedir. Se precisa de `exp`, `nbf`, `aud` ou `iss`, inclua esses campos no próprio JSON.
 
 ## Como o token é montado
 
 1. `process.argv` fornece `secretKey` e `path`; `--help`/`--version` encerram antes de qualquer carga de dependência.
 2. Se `path` foi informado, ele é resolvido e validado: precisa existir, não ser diretório e ter extensão `.json` (maiúsculas/minúsculas ignoradas).
 3. O arquivo é lido de forma síncrona e passado por `JSON.parse`.
-4. `jsonwebtoken.sign(json, secretKey || 'stubJWT', { noTimestamp: true })` gera o token.
+4. `jsonwebtoken.sign(json, secretKey || 'stubJWT', { noTimestamp })` gera o token (`noTimestamp` só fica desligado quando o payload já traz `iat`).
 5. O token é impresso no stdout; payload e segredo são impressos no stderr; por fim o token é gravado no clipboard com `clipboardy.write`. Se o clipboard não estiver disponível (por exemplo, Linux sem `xsel`/`xclip` ou sessão SSH), o CLI avisa no stderr e termina normalmente com o token já impresso.
 
 O algoritmo não é configurável: `jsonwebtoken` usa HS256 por padrão e o código não passa `algorithm`.

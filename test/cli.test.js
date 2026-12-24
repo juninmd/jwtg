@@ -168,3 +168,47 @@ test('- with invalid JSON on stdin exits 1 and prints no token', () => {
     assert.match(res.stderr, /Invalid JSON/);
     assert.match(res.stderr, /Path: stdin/);
 });
+
+test('--exp sets the claim relative to now, in any position, and replaces the one in the payload', () => {
+    withTempDir((dir) => {
+        const file = path.join(dir, 'payload.json');
+        fs.writeFileSync(file, JSON.stringify({ sub: '42', exp: 1 }));
+        for (const args of [['key', file, '--exp', '15m'], ['--exp=15m', 'key', file], ['key', '--exp', '15m', file]]) {
+            const before = Math.floor(Date.now() / 1000);
+            const res = run(args);
+            assert.equal(res.status, 0, res.stderr);
+            const payload = jsonwebtoken.verify(res.stdout.trim(), 'key');
+            assert.equal(payload.sub, '42');
+            assert.ok(payload.exp >= before + 900 && payload.exp <= before + 910, String(payload.exp));
+        }
+    });
+});
+
+test('--exp with a negative time signs an already expired token', () => {
+    const token = run(['key', '--exp', '-1h']).stdout.trim();
+    assert.throws(() => jsonwebtoken.verify(token, 'key'), { name: 'TokenExpiredError' });
+});
+
+test('without --exp the payload is signed untouched', () => {
+    assert.deepEqual(jsonwebtoken.verify(run(['key']).stdout.trim(), 'key'), {});
+});
+
+test('--exp without a valid time exits 1 instead of signing', () => {
+    for (const args of [['key', '--exp'], ['key', '--exp', '15'], ['key', '--exp=soon'], ['key', '--exp=']]) {
+        const res = run(args);
+        assert.equal(res.status, 1);
+        assert.equal(res.stdout, '');
+        assert.match(res.stderr, /--exp needs a time like/);
+    }
+});
+
+test('--help still wins over a broken --exp, and --exp twice is refused', () => {
+    const help = run(['--help', '--exp']);
+    assert.equal(help.status, 0);
+    assert.match(help.stdout, /^Usage: jwtg/);
+
+    const twice = run(['key', '--exp', '1h', '--exp', '2h']);
+    assert.equal(twice.status, 1);
+    assert.equal(twice.stdout, '');
+    assert.match(twice.stderr, /--exp was given more than once/);
+});

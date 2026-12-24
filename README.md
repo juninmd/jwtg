@@ -34,7 +34,7 @@ O pacote registra o binário `jwtg` apontando para `index.js`.
 ## Uso
 
 ```sh
-jwtg [secret] [payload.json]
+jwtg [secret] [payload.json] [--exp <tempo>]
 jwtg --help      # ou -h: mostra o uso
 jwtg --version   # ou -v: mostra a versão
 ```
@@ -46,7 +46,9 @@ Os dois argumentos posicionais são opcionais:
 | `secret` | `stubJWT` | String usada como chave HMAC. Qualquer string serve; string vazia cai no padrão. |
 | `payload.json` | — | Caminho para um arquivo `.json`, ou `-` para ler o JSON do stdin. É resolvido com `path.resolve`, então caminhos relativos partem do diretório atual. A extensão é comparada sem diferenciar maiúsculas/minúsculas (`.json` ou `.JSON`). |
 
-`--help`, `-h`, `--version` e `-v` só são reconhecidos como **primeiro** argumento. Não há flags nomeadas como `--secret` ou `--payload`: o primeiro argumento após o binário é sempre o segredo e o segundo é sempre o caminho. Argumentos extras além dos dois primeiros são ignorados.
+`--exp <tempo>` (ou `--exp=<tempo>`) pode vir em qualquer posição e grava o claim `exp` como agora + tempo: `90s`, `15m`, `2h` ou `7d`. Com valor negativo (`--exp -1h`) o token já sai expirado, útil para testar como a API responde. Se o JSON também tiver `exp`, vale o da linha de comando.
+
+`--help`, `-h`, `--version` e `-v` só são reconhecidos como **primeiro** argumento. Não há flags como `--secret` ou `--payload`: tirando o `--exp`, o primeiro argumento após o binário é sempre o segredo e o segundo é sempre o caminho. Argumentos extras além dos dois primeiros são ignorados.
 
 Sem argumentos, o comando assina `{}` com `stubJWT` e copia o token:
 
@@ -84,6 +86,13 @@ TOKEN=$(jwtg minha-chave ./payload.json 2>/dev/null)
 curl -H "Authorization: Bearer $TOKEN" http://localhost:3000
 ```
 
+Token que vale 15 minutos, e um já vencido para testar o erro da API:
+
+```sh
+jwtg minha-chave ./payload.json --exp 15m
+jwtg minha-chave ./payload.json --exp -1h
+```
+
 Para não criar arquivo temporário, passe `-` e mande o JSON pelo stdin:
 
 ```sh
@@ -100,7 +109,7 @@ O token acima decodifica para:
 { "sub": "42", "role": "admin" }
 ```
 
-Como `noTimestamp: true` é fixo, não há claim `iat`; o payload é exatamente o conteúdo do arquivo. Se precisa de `exp`, `nbf`, `aud` ou `iss`, inclua esses campos no próprio JSON.
+Como `noTimestamp: true` é fixo, não há claim `iat`; o payload é exatamente o conteúdo do arquivo (mais o `exp`, se você passar `--exp`). Se precisa de `nbf`, `aud` ou `iss`, inclua esses campos no próprio JSON.
 
 ## Como o token é montado
 
@@ -117,7 +126,7 @@ O algoritmo não é configurável: `jsonwebtoken` usa HS256 por padrão e o cód
 | Código | Quando |
 |---|---|
 | `0` | Token gerado (mesmo que a cópia para o clipboard falhe e gere aviso), ou `--help`/`--version`. |
-| `1` | Caminho inexistente, diretório, extensão diferente de `.json`, JSON inválido ou payload que não seja objeto (array, `null`, string, número). |
+| `1` | Caminho inexistente, diretório, extensão diferente de `.json`, JSON inválido, `--exp` sem um tempo válido ou payload que não seja objeto (array, `null`, string, número). |
 
 Mensagens de erro vão para o stderr, com o caminho absoluto na linha seguinte quando houver caminho:
 
@@ -191,9 +200,9 @@ Dependências: `jsonwebtoken@^9.0.3` e `clipboardy@^5.3.2` (ESM-only, carregado 
 ## Limitações
 
 - **Sem `iat`.** O token não carrega data de emissão; APIs que exigem `iat` precisam recebê-lo no payload.
-- **Sem expiração automática.** `exp` só existe se estiver no JSON de entrada.
+- **Sem expiração automática.** `exp` só existe com `--exp` ou se estiver no JSON de entrada.
 - **Somente HS256.** Não há opção de algoritmo ou de chave assimétrica.
-- **Poucas flags.** Só `--help`/`-h` e `--version`/`-v` no primeiro argumento; não há `--secret`/`--payload` nem argumentos nomeados.
+- **Poucas flags.** Só `--exp`, além de `--help`/`-h` e `--version`/`-v` no primeiro argumento; não há `--secret`/`--payload` nem argumentos nomeados.
 - **Divergência entre repositório e npm.** A versão publicada (`1.1.3`) não tem o `process.exitCode` presente no `master`; o código de saída em erro é diferente conforme a origem da instalação.
 
 ## Licença

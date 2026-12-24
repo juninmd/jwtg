@@ -35,6 +35,22 @@ test('--decode prints header, payload and claims without verifying the signature
     assert.doesNotMatch(res.stdout, /\x1b\[/);
 });
 
+test('times keep the smaller unit, and an iat ahead of this clock is not "ago"', () => {
+    const now = 1_700_000_000;
+    const line = (name, offset) => {
+        const token = makeToken({ alg: 'HS256' }, { [name]: now + offset });
+        return inspectToken(token, { now: now * 1000 }).split('\n').find((text) => text.startsWith(`  ${name}`)).replace(/^.*Z /, '');
+    };
+    assert.equal(line('exp', 90 * 60), '(in 1h 30m)');
+    assert.equal(line('exp', 3600), '(in 1h)');
+    assert.equal(line('exp', 3599), '(in 1h)');
+    assert.equal(line('exp', 36 * 3600), '(in 1d 12h)');
+    assert.equal(line('exp', -30 * 86400), '(expired 30d ago)');
+    assert.equal(line('exp', 86399), '(in 1d)');
+    assert.equal(line('iat', 3600), '(issued 1h from now, check the clocks)');
+    assert.equal(line('iat', -60), '(issued 1m ago)');
+});
+
 test('-d is an alias and reports VALID for a token with future exp', () => {
     const exp = Math.floor(Date.now() / 1000) + 3600;
     const token = makeToken({ alg: 'HS256', typ: 'JWT' }, { sub: '42', exp });

@@ -8,7 +8,8 @@ Signs the JSON payload (default {}) with HS256 and copies the token to the clipb
 
 Options:
   -h, --help     show this help
-  -v, --version  show the version`;
+  -v, --version  show the version
+  -d, --decode   inspect a JWT without verifying its signature (token "-" reads stdin)`;
 
 /** JSON text -> payload, or undefined after reporting the error (sets exit code 1). */
 function parsePayload(raw, source) {
@@ -34,6 +35,33 @@ function parsePayload(raw, source) {
     }
     if (secretKey === '-v' || secretKey === '--version') {
         console.log(require('./package.json').version);
+        return;
+    }
+    if (secretKey === '-d' || secretKey === '--decode') {
+        let token = path;
+        if (!token) {
+            console.error(`Missing token: pass a JWT after ${secretKey}.`);
+            console.error(USAGE);
+            process.exitCode = 1;
+            return;
+        }
+        if (token === '-') {
+            try {
+                token = require('fs').readFileSync(0, 'utf8').trim();
+            } catch (error) {
+                console.error('Could not read stdin:', error.message);
+                process.exitCode = 1;
+                return;
+            }
+        }
+        try {
+            const { inspectToken } = require('./lib/decode');
+            const color = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
+            console.log(inspectToken(token, { color }));
+        } catch (error) {
+            console.error(error.message);
+            process.exitCode = 1;
+        }
         return;
     }
 

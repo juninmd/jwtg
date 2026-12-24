@@ -9,7 +9,8 @@ Signs the JSON payload (default {}) with HS256 and copies the token to the clipb
 Options:
   --exp <time>   set the exp claim to now + time: 90s, 15m, 2h, 7d (-1h signs an expired token)
   -h, --help     show this help
-  -v, --version  show the version`;
+  -v, --version  show the version
+  -d, --decode   inspect a JWT without verifying its signature (token "-" reads stdin)`;
 
 /** JSON text -> payload, or undefined after reporting the error (sets exit code 1). */
 function parsePayload(raw, source) {
@@ -49,6 +50,33 @@ function takeExp(args) {
     }
     if (args[0] === '-v' || args[0] === '--version') {
         console.log(require('./package.json').version);
+        return;
+    }
+    if (args[0] === '-d' || args[0] === '--decode') {
+        let token = args[1];
+        if (!token) {
+            console.error(`Missing token: pass a JWT after ${args[0]}.`);
+            console.error(USAGE);
+            process.exitCode = 1;
+            return;
+        }
+        if (token === '-') {
+            try {
+                token = require('fs').readFileSync(0, 'utf8').trim();
+            } catch (error) {
+                console.error('Could not read stdin:', error.message);
+                process.exitCode = 1;
+                return;
+            }
+        }
+        try {
+            const { inspectToken } = require('./lib/decode');
+            const color = Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
+            console.log(inspectToken(token, { color }));
+        } catch (error) {
+            console.error(error.message);
+            process.exitCode = 1;
+        }
         return;
     }
 
@@ -127,7 +155,8 @@ function takeExp(args) {
     console.log(token);
 
     console.error('JSON:', json);
-    console.error('Secret:', secretKey || 'stubJWT');
+    // Nunca ecoar o segredo: stderr costuma ir para log/CI (AGENTS.md: "Never log it").
+    console.error('Secret:', secretKey ? '<redacted>' : 'stubJWT (default)');
 
     try {
         // clipboardy >= 5 is ESM-only, so it must be loaded with import()

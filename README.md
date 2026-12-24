@@ -14,7 +14,7 @@ CLI global, sem servidor e sem rede: lê um arquivo `.json`, assina com HS256 e 
 
 - Lê um payload de um arquivo `.json` (ou usa `{}` quando nenhum arquivo é passado).
 - Assina com `jsonwebtoken` usando HS256 e `noTimestamp: true`.
-- Imprime **somente o token** no stdout; payload e segredo usados vão para o stderr.
+- Imprime **somente o token** no stdout; o payload vai para o stderr e o segredo é mostrado só como `<redacted>` (ou `stubJWT (default)` quando nenhum segredo é passado).
 - Copia o token para a área de transferência e avisa no stderr se o clipboard não estiver disponível, sem falhar o comando.
 - Recusa caminho inexistente, diretório, extensão diferente de `.json` e JSON inválido, explicando o motivo e saindo com código `1`.
 
@@ -35,6 +35,7 @@ O pacote registra o binário `jwtg` apontando para `index.js`.
 
 ```sh
 jwtg [secret] [payload.json] [--exp <tempo>]
+jwtg --decode <token>   # ou -d: inspeciona um JWT sem verificar a assinatura
 jwtg --help      # ou -h: mostra o uso
 jwtg --version   # ou -v: mostra a versão
 ```
@@ -48,7 +49,41 @@ Os dois argumentos posicionais são opcionais:
 
 `--exp <tempo>` (ou `--exp=<tempo>`) pode vir em qualquer posição e grava o claim `exp` como agora + tempo: `90s`, `15m`, `2h` ou `7d`. Com valor negativo (`--exp -1h`) o token já sai expirado, útil para testar como a API responde. Se o JSON também tiver `exp`, vale o da linha de comando.
 
-`--help`, `-h`, `--version` e `-v` só são reconhecidos como **primeiro** argumento. Não há flags como `--secret` ou `--payload`: tirando o `--exp`, o primeiro argumento após o binário é sempre o segredo e o segundo é sempre o caminho. Argumentos extras além dos dois primeiros são ignorados.
+`--help`, `-h`, `--version`, `-v`, `--decode`/`-d` só são reconhecidos como **primeiro** argumento. Não há flags como `--secret` ou `--payload`: tirando o `--exp`, o primeiro argumento após o binário é sempre o segredo e o segundo é sempre o caminho. Argumentos extras além dos dois primeiros são ignorados.
+
+### Inspecionar um token (`--decode`)
+
+`jwtg --decode <token>` (ou `-d`) decodifica header e payload e mostra o status temporal dos claims `exp`, `nbf` e `iat`:
+
+```sh
+TOKEN=$(jwtg minha-chave ./payload.json 2>/dev/null)
+jwtg --decode "$TOKEN"
+echo "$TOKEN" | jwtg --decode -
+```
+
+Saída em texto (as cores ANSI aparecem quando o stdout é um terminal e são desligadas com `NO_COLOR=1`):
+
+```text
+Header
+{
+  "alg": "HS256",
+  "typ": "JWT"
+}
+
+Payload
+{
+  "sub": "42",
+  "role": "admin"
+}
+
+Claims
+  no exp, nbf or iat claims
+
+Status: NO TIME CLAIMS
+Signature NOT verified (inspection only).
+```
+
+O comando **não valida a assinatura** — apenas lê os dados do token. Tokens malformados, vazios ou com header/payload que não sejam objetos JSON saem com código `1`; tokens expirados ou ainda não válidos são exibidos normalmente com `EXPIRED` ou `NOT YET VALID` no status. Passe `-` no lugar do token para lê-lo do stdin.
 
 Sem argumentos, o comando assina `{}` com `stubJWT` e copia o token:
 
@@ -76,7 +111,7 @@ Saída real (stdout e stderr):
 ```text
 eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsInJvbGUiOiJhZG1pbiJ9.6wIISyXreNTBo10JY-HCDlPtGxFlmG_YHDiw9MPShB8
 JSON: { sub: '42', role: 'admin' }
-Secret: minha-chave
+Secret: <redacted>
 ```
 
 Só o token vai para o stdout; `JSON:` e `Secret:` vão para o stderr. Assim dá para usar direto em scripts:
@@ -125,8 +160,8 @@ O algoritmo não é configurável: `jsonwebtoken` usa HS256 por padrão e o cód
 
 | Código | Quando |
 |---|---|
-| `0` | Token gerado (mesmo que a cópia para o clipboard falhe e gere aviso), ou `--help`/`--version`. |
-| `1` | Caminho inexistente, diretório, extensão diferente de `.json`, JSON inválido, `--exp` sem um tempo válido ou payload que não seja objeto (array, `null`, string, número). |
+| `0` | Token gerado (mesmo que a cópia para o clipboard falhe e gere aviso), token decodificado com `--decode`, ou `--help`/`--version`. |
+| `1` | Caminho inexistente, diretório, extensão diferente de `.json`, JSON inválido, `--exp` sem um tempo válido, payload que não seja objeto (array, `null`, string, número), ou `--decode` sem token / com JWT malformado. |
 
 Mensagens de erro vão para o stderr, com o caminho absoluto na linha seguinte quando houver caminho:
 
@@ -159,7 +194,7 @@ Could not sign the token: <mensagem do jsonwebtoken>
 
 ## Segurança
 
-- **O segredo vai para o terminal e para o histórico do shell.** Ao passar `minha-chave` na linha de comando, ela fica registrada no histórico e visível em listagens de processos. Para segredos reais, prefira um segredo descartável de ambiente de teste.
+- **O segredo vai para o histórico do shell, mas não é ecoado.** O CLI imprime `Secret: <redacted>` no stderr para o segredo não parar em logs; ao passar `minha-chave` na linha de comando, ela fica registrada no histórico e visível em listagens de processos. Para segredos reais, prefira um segredo descartável de ambiente de teste.
 - **O clipboard é compartilhado com outros aplicativos.** Qualquer processo com acesso à área de transferência pode ler o token.
 - **`stubJWT` não é segredo.** É apenas o valor padrão para gerar tokens de teste.
 - **Nada sai da máquina.** O CLI não faz requisições HTTP; lê o arquivo local, assina e imprime.
@@ -202,7 +237,8 @@ Dependências: `jsonwebtoken@^9.0.3` e `clipboardy@^5.3.2` (ESM-only, carregado 
 - **Sem `iat`.** O token não carrega data de emissão; APIs que exigem `iat` precisam recebê-lo no payload.
 - **Sem expiração automática.** `exp` só existe com `--exp` ou se estiver no JSON de entrada.
 - **Somente HS256.** Não há opção de algoritmo ou de chave assimétrica.
-- **Poucas flags.** Só `--exp`, além de `--help`/`-h` e `--version`/`-v` no primeiro argumento; não há `--secret`/`--payload` nem argumentos nomeados.
+- **Poucas flags.** Só `--exp`, além de `--help`/`-h`, `--version`/`-v` e `--decode`/`-d` no primeiro argumento; não há `--secret`/`--payload` nem argumentos nomeados.
+- **`--decode` não verifica assinatura.** Ele apenas inspeciona header, payload e claims temporais; para validar um token use uma biblioteca JWT com a chave.
 - **Divergência entre repositório e npm.** A versão publicada (`1.1.3`) não tem o `process.exitCode` presente no `master`; o código de saída em erro é diferente conforme a origem da instalação.
 
 ## Licença

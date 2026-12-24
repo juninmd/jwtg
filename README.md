@@ -144,7 +144,7 @@ O token acima decodifica para:
 { "sub": "42", "role": "admin" }
 ```
 
-Como `noTimestamp: true` é fixo, não há claim `iat`; o payload é exatamente o conteúdo do arquivo (mais o `exp`, se você passar `--exp`). Se precisa de `nbf`, `aud` ou `iss`, inclua esses campos no próprio JSON.
+O payload é exatamente o conteúdo do arquivo: nenhum claim é acrescentado sem você pedir. Se precisa de `exp`, `nbf`, `aud` ou `iss`, inclua esses campos no próprio JSON.
 
 ## Como o token é montado
 

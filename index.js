@@ -97,7 +97,8 @@ function parsePayload(raw, source) {
     console.log(token);
 
     console.error('JSON:', json);
-    console.error('Secret:', secretKey || 'stubJWT');
+    // Nunca ecoar o segredo: stderr costuma ir para log/CI (AGENTS.md: "Never log it").
+    console.error('Secret:', secretKey ? '<redacted>' : 'stubJWT (default)');
 
     try {
         // clipboardy >= 5 is ESM-only, so it must be loaded with import()

@@ -54,7 +54,7 @@ test('no arguments signs {} with stubJWT and prints only the token on stdout', (
     assert.deepEqual(jsonwebtoken.verify(token, 'stubJWT', { algorithms: ['HS256'] }), {});
     assert.equal(jsonwebtoken.decode(token, { complete: true }).header.alg, 'HS256');
     assert.match(res.stderr, /JSON: \{\}/);
-    assert.match(res.stderr, /Secret: stubJWT/);
+    assert.match(res.stderr, /Secret: stubJWT \(default\)/);
 });
 
 test('empty secret falls back to stubJWT', () => {
@@ -76,7 +76,9 @@ test('signs a payload file and keeps details off stdout', () => {
         assert.deepEqual(jsonwebtoken.verify(token, 'minha-chave', { algorithms: ['HS256'] }), payload);
         assert.equal(jsonwebtoken.verify(token, 'minha-chave').iat, undefined);
         assert.match(res.stderr, /JSON: \{ sub: '42', role: 'admin' \}/);
-        assert.match(res.stderr, /Secret: minha-chave/);
+        // O segredo não pode vazar para o stderr (logs de CI capturam os dois fluxos).
+        assert.match(res.stderr, /Secret: <redacted>/);
+        assert.doesNotMatch(res.stderr, /minha-chave/);
     });
 });
 

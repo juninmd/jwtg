@@ -112,6 +112,30 @@ test('accepts a UTF-8 BOM in the payload file', () => {
     });
 });
 
+test('accepts a UTF-16LE payload file (PowerShell Out-File default)', () => {
+  withTempDir((dir) => {
+    const file = path.join(dir, 'payload.json');
+    fs.writeFileSync(file, Buffer.from('\uFEFF{"ok":true}', 'utf16le'));
+    const res = run(['k', file]);
+    assert.equal(res.status, 0, res.stderr);
+    assert.deepEqual(jsonwebtoken.verify(res.stdout.trim(), 'k'), { ok: true });
+  });
+});
+
+test('accepts UTF-16BE on stdin', () => {
+  const input = Buffer.concat([
+    Buffer.from([0xFE, 0xFF]),
+    Buffer.from('{"sub":"42"}', 'utf16le').swap16(),
+  ]);
+  const res = spawnSync(process.execPath, [CLI, 'k', '-'], {
+    encoding: 'utf8',
+    timeout: 10_000,
+    input,
+  });
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(jsonwebtoken.verify(res.stdout.trim(), 'k'), { sub: '42' });
+});
+
 test('reports a missing path with exit 1', () => {
     const res = run(['k', path.join(os.tmpdir(), 'jwtg-does-not-exist.json')]);
     assert.equal(res.status, 1);

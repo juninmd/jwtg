@@ -11,10 +11,25 @@ Options:
   -v, --version  show the version
   -d, --decode   inspect a JWT without verifying its signature (token "-" reads stdin)`;
 
-/** JSON text -> payload, or undefined after reporting the error (sets exit code 1). */
-function parsePayload(raw, source) {
-    // Editors on Windows commonly save JSON with a UTF-8 BOM, which JSON.parse rejects.
-    if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1);
+/**
+ * Payload bytes -> JSON text. A BOM picks the decoding: editors on Windows
+ * save JSON as UTF-8 with BOM, and PowerShell 5.1 Out-File defaults to
+ * UTF-16LE with BOM. Without a BOM the payload is UTF-8.
+ */
+function decodePayload(bytes) {
+  if (bytes[0] === 0xFF && bytes[1] === 0xFE) return bytes.subarray(2).toString('utf16le');
+  if (bytes[0] === 0xFE && bytes[1] === 0xFF && bytes.length % 2 === 0) {
+    return Buffer.from(bytes.subarray(2)).swap16().toString('utf16le');
+  }
+  if (bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+    return bytes.subarray(3).toString('utf8');
+  }
+  return bytes.toString('utf8');
+}
+
+/** Payload bytes -> payload, or undefined after reporting the error (sets exit code 1). */
+function parsePayload(bytes, source) {
+  const raw = decodePayload(bytes);
     try {
         return JSON.parse(raw);
     } catch (error) {
@@ -71,7 +86,7 @@ function parsePayload(raw, source) {
     if (path === '-') {
         let raw = '';
         try {
-            raw = require('fs').readFileSync(0, 'utf8');
+            raw = require('fs').readFileSync(0);
         } catch (error) {
             console.error('Could not read stdin:', error.message);
             process.exitCode = 1;
@@ -97,7 +112,7 @@ function parsePayload(raw, source) {
         }
         let raw;
         try {
-            raw = fs.readFileSync(path, 'utf8');
+            raw = fs.readFileSync(path);
         } catch (error) {
             console.error('Could not read the file:', error.message);
             console.error('Path:', path);

@@ -12,7 +12,7 @@ CLI global, sem servidor e sem rede: lê um arquivo `.json`, assina com HS256 e 
 
 ## O que faz
 
-- Lê um payload de um arquivo `.json` (ou usa `{}` quando nenhum arquivo é passado).
+- Lê um payload de um arquivo `.json` (ou usa `{}` quando nenhum arquivo é passado), aceitando UTF-8 (com ou sem BOM) e UTF-16LE/BE com BOM — o padrão do `Out-File` do PowerShell 5.1 é UTF-16LE.
 - Assina com `jsonwebtoken` usando HS256, sem acrescentar `iat`.
 - Imprime **somente o token** no stdout; o payload vai para o stderr e o segredo é mostrado só como `<redacted>` (ou `stubJWT (default)` quando nenhum segredo é passado).
 - Copia o token para a área de transferência e avisa no stderr se o clipboard não estiver disponível, sem falhar o comando.

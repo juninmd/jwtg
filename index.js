@@ -112,7 +112,8 @@ function parsePayload(raw, source) {
     try {
         const jsonwebtoken = require('jsonwebtoken');
         token = jsonwebtoken.sign(json, secretKey || 'stubJWT', {
-            noTimestamp: true
+            // jsonwebtoken adds iat by itself, and with noTimestamp it deletes the one from the payload too
+            noTimestamp: !json?.iat
         });
     } catch (error) {
         // e.g. the JSON file holds an array, null or a primitive instead of an object

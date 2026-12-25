@@ -86,7 +86,7 @@ function parsePayload(bytes, source) {
     if (path === '-') {
         let raw = '';
         try {
-            raw = require('fs').readFileSync(0, 'utf8');
+            raw = require('fs').readFileSync(0);
         } catch (error) {
             console.error('Could not read stdin:', error.message);
             process.exitCode = 1;

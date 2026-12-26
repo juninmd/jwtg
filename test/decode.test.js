@@ -141,3 +141,12 @@ test('inspectToken evaluates claims against the injected clock', () => {
     assert.match(during, /Status: VALID/);
     assert.match(after, /Status: EXPIRED/);
 });
+
+test('a token signed with --exp reads back as VALID, and as EXPIRED with a negative time', () => {
+    for (const [time, status] of [['2h', 'VALID'], ['-1h', 'EXPIRED']]) {
+        const token = run(['k', '--exp', time]).stdout.trim();
+        const res = run(['--decode', token]);
+        assert.equal(res.status, 0, res.stderr);
+        assert.match(res.stdout, new RegExp(`Status: ${status}\n`));
+    }
+});

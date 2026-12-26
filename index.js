@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 
-const USAGE = `Usage: jwtg [secret] [payload.json]
+const USAGE = `Usage: jwtg [secret] [payload.json] [--exp <time>]
 
 Signs the JSON payload (default {}) with HS256 and copies the token to the clipboard.
   secret         signing key (default: stubJWT)
   payload.json   path to a .json file with the payload, or - to read it from stdin
 
 Options:
+  --exp <time>   set the exp claim to now + time: 90s, 15m, 2h, 7d (-1h signs an expired token)
   -h, --help     show this help
   -v, --version  show the version
   -d, --decode   inspect a JWT without verifying its signature (token "-" reads stdin)`;
@@ -40,22 +41,36 @@ function parsePayload(bytes, source) {
     }
 }
 
-(async () => {
-    let [_, _jwtg, secretKey, path] = process.argv;
+const SECONDS = { s: 1, m: 60, h: 3600, d: 86400 };
 
+/** Takes --exp <time> (or --exp=<time>) out of args, in any position; returns the offset in seconds. */
+function takeExp(args) {
+    const at = args.findIndex((arg) => arg === '--exp' || arg.startsWith('--exp='));
+    if (at === -1) return undefined;
+    const inline = args[at].startsWith('--exp=');
+    const [flag, next] = args.splice(at, inline ? 1 : 2);
+    const value = inline ? flag.slice('--exp='.length) : next;
+    const match = /^(-?\d+)([smhd])$/.exec(value ?? '');
+    if (args.some((arg) => arg === '--exp' || arg.startsWith('--exp='))) throw new Error('--exp was given more than once');
+    if (!match) throw new Error(`--exp needs a time like 90s, 15m, 2h or 7d, got: ${value || '(nothing)'}`);
+    return Number(match[1]) * SECONDS[match[2]];
+}
+
+(async () => {
+    const args = process.argv.slice(2);
     // Without this, `jwtg --help` silently signed a token with "--help" as the secret
-    if (secretKey === '-h' || secretKey === '--help') {
+    if (args[0] === '-h' || args[0] === '--help') {
         console.log(USAGE);
         return;
     }
-    if (secretKey === '-v' || secretKey === '--version') {
+    if (args[0] === '-v' || args[0] === '--version') {
         console.log(require('./package.json').version);
         return;
     }
-    if (secretKey === '-d' || secretKey === '--decode') {
-        let token = path;
+    if (args[0] === '-d' || args[0] === '--decode') {
+        let token = args[1];
         if (!token) {
-            console.error(`Missing token: pass a JWT after ${secretKey}.`);
+            console.error(`Missing token: pass a JWT after ${args[0]}.`);
             console.error(USAGE);
             process.exitCode = 1;
             return;
@@ -79,6 +94,16 @@ function parsePayload(bytes, source) {
         }
         return;
     }
+
+    let expiresIn;
+    try {
+        expiresIn = takeExp(args);
+    } catch (error) {
+        console.error(error.message);
+        process.exitCode = 1;
+        return;
+    }
+    let [secretKey, path] = args;
 
     let json = {};
 
@@ -121,6 +146,11 @@ function parsePayload(bytes, source) {
         }
         json = parsePayload(raw, path);
         if (json === undefined) return;
+    }
+
+    // Arrays and primitives go on unchanged: jsonwebtoken rejects them with its own message.
+    if (expiresIn !== undefined && json && typeof json === 'object' && !Array.isArray(json)) {
+        json.exp = Math.floor(Date.now() / 1000) + expiresIn;
     }
 
     let token;

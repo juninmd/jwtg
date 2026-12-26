@@ -34,7 +34,7 @@ O pacote registra o binário `jwtg` apontando para `index.js`.
 ## Uso
 
 ```sh
-jwtg [secret] [payload.json]
+jwtg [secret] [payload.json] [--exp <tempo>]
 jwtg --decode <token>   # ou -d: inspeciona um JWT sem verificar a assinatura
 jwtg --help      # ou -h: mostra o uso
 jwtg --version   # ou -v: mostra a versão
@@ -47,7 +47,9 @@ Os dois argumentos posicionais são opcionais:
 | `secret` | `stubJWT` | String usada como chave HMAC. Qualquer string serve; string vazia cai no padrão. |
 | `payload.json` | — | Caminho para um arquivo `.json`, ou `-` para ler o JSON do stdin. É resolvido com `path.resolve`, então caminhos relativos partem do diretório atual. A extensão é comparada sem diferenciar maiúsculas/minúsculas (`.json` ou `.JSON`). |
 
-`--help`, `-h`, `--version`, `-v`, `--decode`/`-d` só são reconhecidos como **primeiro** argumento. Não há flags nomeadas como `--secret` ou `--payload`: o primeiro argumento após o binário é sempre o segredo e o segundo é sempre o caminho. Argumentos extras além dos dois primeiros são ignorados.
+`--exp <tempo>` (ou `--exp=<tempo>`) pode vir em qualquer posição e grava o claim `exp` como agora + tempo: `90s`, `15m`, `2h` ou `7d`. Com valor negativo (`--exp -1h`) o token já sai expirado, útil para testar como a API responde. Se o JSON também tiver `exp`, vale o da linha de comando.
+
+`--help`, `-h`, `--version`, `-v`, `--decode`/`-d` só são reconhecidos como **primeiro** argumento. Não há flags como `--secret` ou `--payload`: tirando o `--exp`, o primeiro argumento após o binário é sempre o segredo e o segundo é sempre o caminho. Argumentos extras além dos dois primeiros são ignorados.
 
 ### Inspecionar um token (`--decode`)
 
@@ -119,6 +121,13 @@ TOKEN=$(jwtg minha-chave ./payload.json 2>/dev/null)
 curl -H "Authorization: Bearer $TOKEN" http://localhost:3000
 ```
 
+Token que vale 15 minutos, e um já vencido para testar o erro da API:
+
+```sh
+jwtg minha-chave ./payload.json --exp 15m
+jwtg minha-chave ./payload.json --exp -1h
+```
+
 Para não criar arquivo temporário, passe `-` e mande o JSON pelo stdin:
 
 ```sh
@@ -152,7 +161,7 @@ O algoritmo não é configurável: `jsonwebtoken` usa HS256 por padrão e o cód
 | Código | Quando |
 |---|---|
 | `0` | Token gerado (mesmo que a cópia para o clipboard falhe e gere aviso), token decodificado com `--decode`, ou `--help`/`--version`. |
-| `1` | Caminho inexistente, diretório, extensão diferente de `.json`, JSON inválido, payload que não seja objeto (array, `null`, string, número), ou `--decode` sem token / com JWT malformado. |
+| `1` | Caminho inexistente, diretório, extensão diferente de `.json`, JSON inválido, `--exp` sem um tempo válido, payload que não seja objeto (array, `null`, string, número), ou `--decode` sem token / com JWT malformado. |
 
 Mensagens de erro vão para o stderr, com o caminho absoluto na linha seguinte quando houver caminho:
 
@@ -226,9 +235,9 @@ Dependências: `jsonwebtoken@^9.0.3` e `clipboardy@^5.3.2` (ESM-only, carregado 
 ## Limitações
 
 - **Sem `iat`.** O token não carrega data de emissão; APIs que exigem `iat` precisam recebê-lo no payload.
-- **Sem expiração automática.** `exp` só existe se estiver no JSON de entrada.
+- **Sem expiração automática.** `exp` só existe com `--exp` ou se estiver no JSON de entrada.
 - **Somente HS256.** Não há opção de algoritmo ou de chave assimétrica.
-- **Poucas flags.** Só `--help`/`-h`, `--version`/`-v` e `--decode`/`-d` no primeiro argumento; não há `--secret`/`--payload` nem argumentos nomeados.
+- **Poucas flags.** Só `--exp`, além de `--help`/`-h`, `--version`/`-v` e `--decode`/`-d` no primeiro argumento; não há `--secret`/`--payload` nem argumentos nomeados.
 - **`--decode` não verifica assinatura.** Ele apenas inspeciona header, payload e claims temporais; para validar um token use uma biblioteca JWT com a chave.
 - **Divergência entre repositório e npm.** A versão publicada (`1.1.3`) não tem o `process.exitCode` presente no `master`; o código de saída em erro é diferente conforme a origem da instalação.
 

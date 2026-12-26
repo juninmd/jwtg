@@ -1,7 +1,7 @@
 # jwtg
 
 <p align="center">
-  <img src="docs/readme/hero.png" alt="Banner ilustrativo do jwtg (mockup com dados fictícios)" width="100%">
+  <img src="docs/readme/hero.png" alt="Logo do jwtg e a saída real de jwtg minha-chave payload.json: o token, o JSON usado e o segredo" width="100%">
 </p>
 
 **Assina um JWT a partir de um payload JSON e copia o token para a área de transferência.**
@@ -112,6 +112,10 @@ JSON: { sub: '42', role: 'admin' }
 Secret: <redacted>
 ```
 
+<p align="center">
+  <img src="docs/readme/session.png" alt="Terminal com três execuções reais: arquivo, stdin e caminho inexistente saindo com código 1" width="100%">
+</p>
+
 Só o token vai para o stdout; `JSON:` e `Secret:` vão para o stderr. Assim dá para usar direto em scripts:
 
 ```sh
@@ -200,7 +204,7 @@ npm install
 node index.js minha-chave ./payload.json
 ```
 
-Dependências: `jsonwebtoken@^9.0.3` e `clipboardy@^5.3.2` (ESM-only, carregado sob demanda via `import()`). `jsonwebtoken` também é carregado sob demanda, depois do tratamento de `--help`/`--version` e da validação do arquivo. Consulte o `package.json` para os scripts disponíveis (por exemplo, `npm test` quando a suíte estiver presente).
+Dependências: `jsonwebtoken@^9.0.3` e `clipboardy@^5.3.2` (ESM-only, carregado sob demanda via `import()`). `jsonwebtoken` também é carregado sob demanda, depois do tratamento de `--help`/`--version` e da validação do arquivo. `npm test` roda a suíte de `test/cli.test.js`, que executa o CLI de verdade em cada caso.
 
 ## CI
 
@@ -211,17 +215,6 @@ Dependências: `jsonwebtoken@^9.0.3` e `clipboardy@^5.3.2` (ESM-only, carregado 
 | `security.yml` | push em `main`/`master` | Varredura de segurança compartilhada (job `gitleaks`) |
 | `release-drafter.yml` | push em `main`/`master`, PRs | Atualização do rascunho de release |
 | `comments-scan.yml` | issues, PRs, reviews, comentários, semanal e manual | Varredura de segredos em issues/PRs/comentários com `reusable-comments-scan.yml` |
-
-## Imagens
-
-> [!NOTE]
-> **Mockups ilustrativos.** As telas abaixo foram geradas em HTML com dados fictícios (Playwright) e não são capturas de uma instalação real.
-
-<p align="center">
-  <img src="docs/readme/session.png" alt="Assinatura local, sem servidor — mockup ilustrativo com dados fictícios" width="100%">
-  <br>
-  <sub>Assinatura local, sem servidor — dados fictícios.</sub>
-</p>
 
 ## Limitações
 

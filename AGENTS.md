@@ -15,22 +15,26 @@ npm install
 node index.js <secret> <payload.json>   # run from source
 node index.js --help                    # also -h
 node index.js --version                 # also -v
+npm test                                # node --test, runs the real CLI in child processes
 npm i -g jwtg                           # install the published CLI
 ```
 
-`package.json` has no test or lint script.
+`package.json` has no lint script, and there is no lockfile in the repo.
 
 ## Structure
 
 - `index.js` - CLI entry: arguments, JSON file reading, signing, output
-- `docs/readme/` - README images
-- `.github/workflows/` - `validate.yml`, `security.yml`, `sast.yml` (reusable workflows from `juninmd/base-actions`) and `release-drafter.yml` (release draft)
+- `test/cli.test.js` - CLI tests: arguments, stdin, errors, exit codes, stdout/stderr split
+- `docs/readme/` - README images (`logo.svg` and captures of the real CLI)
+- `docs/evidence/` - before/after captures used in pull requests
+- `.github/workflows/` - `validate.yml`, `security.yml`, `sast.yml` (reusable workflows from `juninmd/base-actions`) and `release-drafter.yml` (release draft); `comments-scan.yml` scans issues and PRs for secrets
 
 ## Conventions
 
 - Each file stays under 180 lines (repo rule from the previous AGENTS.md).
 - Code changes need approval from the lead developer before merge, and must be documented and tested first (repo rules from the previous AGENTS.md).
-- Target 80% test coverage (previous AGENTS.md). The repo has no test suite yet.
+- Target 80% test coverage (previous AGENTS.md). Add a case to `test/cli.test.js` for every behavior change.
+- stdout carries only the token; everything else goes to stderr. Scripts rely on it.
 
 <!-- base-actions-main-policy -->
 ## GitHub Actions — padrão obrigatório (@main)
